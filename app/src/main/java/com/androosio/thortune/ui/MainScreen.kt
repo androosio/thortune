@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.androosio.thortune.utils.ColorModeUtils.ColorMode
 import kotlin.math.roundToInt
 
 // Brand accent (matches the lower-screen panel's "charge" gradient), used sparingly for depth.
@@ -421,7 +424,69 @@ private fun Step(
 }
 
 @Composable
+private fun ColorModeSection(appState: AppState) {
+    SectionCard("Colour mode", Icons.Filled.Palette) {
+        if (!appState.colorModeSupported) {
+            Text(
+                "Privileged access isn't available, so the colour mode can't be changed on this device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            return@SectionCard
+        }
+
+        Text(
+            "Sets how the main screen maps colour. Natural is the most accurate; Vivid is the " +
+                "punchiest. sRGB is the strictest but only applies after a reboot.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        ColorMode.entries.forEach { mode ->
+            val selected = appState.colorMode == mode
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { appState.applyColorMode(mode) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = { appState.applyColorMode(mode) })
+                Spacer(Modifier.size(4.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(mode.label, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        mode.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        // Crossing the sRGB boundary only takes effect at boot; offer the restart when pending.
+        if (appState.colorModeRebootPending) {
+            Spacer(Modifier.size(4.dp))
+            Text(
+                "This colour mode takes effect after a restart.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Accent,
+            )
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { appState.rebootForColorMode() },
+            ) {
+                Text("Reboot now to apply")
+            }
+        }
+    }
+}
+
+@Composable
 private fun DisplaySection(appState: AppState) {
+    ColorModeSection(appState)
+
     SectionCard("Display saturation", Icons.Filled.Contrast) {
         if (!appState.saturationSupported) {
             Text(

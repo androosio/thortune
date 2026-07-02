@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.androosio.thortune.AppSettings
+import com.androosio.thortune.utils.ColorModeUtils
+import com.androosio.thortune.utils.ColorModeUtils.ColorMode
 import com.androosio.thortune.utils.JdspUtils
 import com.androosio.thortune.utils.RootUtils
 import com.androosio.thortune.utils.SaturationUtils
@@ -33,9 +35,22 @@ class AppState(private val context: Context) {
 
     val saturationSupported: Boolean = SaturationUtils.isSupported()
 
+    val colorModeSupported: Boolean = ColorModeUtils.isSupported()
+
+    /** The colour mode currently live on the display; lags the selection while a reboot is pending. */
+    private var activeColorMode = ColorMode.fromName(AppSettings.getColorModeActive(prefs))
+
     var jdspEnabled by mutableStateOf(AppSettings.getJdspEnabled(prefs))
         private set
     var saturation by mutableFloatStateOf(AppSettings.getSaturation(prefs))
+        private set
+    var colorMode by mutableStateOf(ColorMode.fromName(AppSettings.getColorMode(prefs)))
+        private set
+
+    /** True while the selection differs from the live mode across the sRGB boundary — UI offers a reboot. */
+    var colorModeRebootPending by mutableStateOf(
+        ColorModeUtils.crossesRebootBoundary(activeColorMode, ColorMode.fromName(AppSettings.getColorMode(prefs)))
+    )
         private set
     var managerInstalled by mutableStateOf(JdspUtils.isManagerInstalled(context))
         private set
@@ -148,6 +163,31 @@ class AppState(private val context: Context) {
     }
 
     fun resetSaturation() = applySaturation(AppSettings.DEFAULT_SATURATION)
+
+    /**
+     * Select a display colour mode: persist it and apply over the PServer channel. Runtime modes
+     * take effect immediately; sRGB is staged for the next boot, so [colorModeRebootPending] is
+     * raised to prompt a restart (and cleared when any other mode is chosen).
+     */
+    fun applyColorMode(mode: ColorMode) {
+        colorMode = mode
+        AppSettings.setColorMode(prefs, mode.name)
+        // A runtime switch that doesn't cross the sRGB boundary applies live, so it becomes the
+        // active mode immediately; crossing the boundary only takes effect at boot, so the active
+        // mode lags behind and we surface a reboot prompt (BootReceiver advances it after restart).
+        val pending = ColorModeUtils.crossesRebootBoundary(activeColorMode, mode)
+        colorModeRebootPending = pending
+        if (!pending) {
+            activeColorMode = mode
+            AppSettings.setColorModeActive(prefs, mode.name)
+        }
+        scope.launch(Dispatchers.IO) { ColorModeUtils.apply(context, mode) }
+    }
+
+    /** Reboot to apply a pending sRGB selection. */
+    fun rebootForColorMode() {
+        scope.launch(Dispatchers.IO) { ColorModeUtils.reboot(context) }
+    }
 
     private companion object {
         /** Ignore polled JamesDSP state for this long after a local toggle (see [toggleJdsp]). */

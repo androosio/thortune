@@ -8,9 +8,17 @@ object AppSettings {
     const val JDSP_ENABLED_KEY = "jdspEnabled"
     const val SATURATION_KEY = "saturation"
     const val SECONDARY_PANEL_KEY = "secondaryPanelEnabled"
+    const val COLOR_MODE_KEY = "colorMode"
+
+    /** The colour mode currently *live* on the display — differs from the selection while a */
+    /** reboot is pending (sRGB is applied only at boot). Maintained by AppState and BootReceiver. */
+    const val COLOR_MODE_ACTIVE_KEY = "colorModeActive"
 
     /** Neutral display saturation — leaves the panel as the manufacturer calibrated it. */
     const val DEFAULT_SATURATION = 1.0f
+
+    /** Manufacturer default colour mode (AUTOMATIC) — stored as the enum name. */
+    const val DEFAULT_COLOR_MODE = "AUTOMATIC"
 
     fun getSharedPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -30,6 +38,24 @@ object AppSettings {
 
     fun setSaturation(sharedPrefs: SharedPreferences, value: Float) {
         sharedPrefs.edit().putFloat(SATURATION_KEY, value).apply()
+    }
+
+    /** Selected display colour mode, stored as the [ColorModeUtils.ColorMode] enum name. */
+    fun getColorMode(sharedPrefs: SharedPreferences): String {
+        return sharedPrefs.getString(COLOR_MODE_KEY, DEFAULT_COLOR_MODE) ?: DEFAULT_COLOR_MODE
+    }
+
+    fun setColorMode(sharedPrefs: SharedPreferences, value: String) {
+        sharedPrefs.edit().putString(COLOR_MODE_KEY, value).apply()
+    }
+
+    /** The colour mode currently live on the display (see [COLOR_MODE_ACTIVE_KEY]). */
+    fun getColorModeActive(sharedPrefs: SharedPreferences): String {
+        return sharedPrefs.getString(COLOR_MODE_ACTIVE_KEY, DEFAULT_COLOR_MODE) ?: DEFAULT_COLOR_MODE
+    }
+
+    fun setColorModeActive(sharedPrefs: SharedPreferences, value: String) {
+        sharedPrefs.edit().putString(COLOR_MODE_ACTIVE_KEY, value).apply()
     }
 
     /** Whether the live quick-controls panel is shown on the Thor's lower screen. On by default. */

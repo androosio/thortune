@@ -12,6 +12,8 @@ import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.androosio.thortune.utils.ColorModeUtils
+import com.androosio.thortune.utils.ColorModeUtils.ColorMode
 import com.androosio.thortune.utils.JdspUtils
 import com.androosio.thortune.utils.RootUtils
 import com.androosio.thortune.utils.SaturationUtils
@@ -46,6 +48,19 @@ class BootReceiver : BroadcastReceiver() {
             Log.d(tag, "Re-applying display saturation at boot: $saturation")
             SaturationUtils.apply(context, saturation)
         }
+
+        // Colour mode: the runtime modes persist as a system setting and sRGB persists as a
+        // SurfaceFlinger prop, so both survive a reboot on their own. Re-issue the runtime modes
+        // anyway as a fallback in case the manufacturer firmware resets the setting; sRGB is
+        // prop-driven at boot and needs nothing here.
+        val colorMode = ColorMode.fromName(AppSettings.getColorMode(sharedPrefs))
+        if (colorMode != ColorMode.AUTOMATIC && colorMode.settingValue != null) {
+            Log.d(tag, "Re-applying colour mode at boot: $colorMode")
+            ColorModeUtils.apply(context, colorMode)
+        }
+        // Whatever was selected is what SurfaceFlinger has now booted into, so it's the live mode —
+        // clears any pending-reboot prompt (including after a reboot to enter/leave sRGB).
+        AppSettings.setColorModeActive(sharedPrefs, colorMode.name)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
