@@ -12,6 +12,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.androosio.thortune.secondary.CompanionPresentation
 import com.androosio.thortune.ui.AppState
 import com.androosio.thortune.ui.MainScreen
+import com.androosio.thortune.ui.WhiteCalibrationScreen
 import com.androosio.thortune.ui.theme.AppTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -34,13 +35,20 @@ class MainActivity : ComponentActivity() {
         appState = AppState(this)
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         setContent {
-            AppTheme { MainScreen(appState) }
+            AppTheme {
+                // The white-balance calibration surface replaces the whole main UI with a pure-white
+                // field (the companion panel goes white too) so the user can judge the white point.
+                if (appState.calibrationActive) WhiteCalibrationScreen(appState)
+                else MainScreen(appState)
+            }
         }
 
-        // Re-evaluate the panel whenever the user flips the Settings toggle.
+        // Re-evaluate the panel whenever the user flips the Settings toggle, or enters/leaves white
+        // calibration (which shows a white companion panel even if the panel toggle is off).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                snapshotFlow { appState.secondaryPanelEnabled }.collect { refreshCompanionPanel() }
+                snapshotFlow { appState.secondaryPanelEnabled to appState.calibrationActive }
+                    .collect { refreshCompanionPanel() }
             }
         }
 
@@ -90,7 +98,9 @@ class MainActivity : ComponentActivity() {
             .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
             .firstOrNull()
 
-        if (appState.secondaryPanelEnabled && display != null) {
+        // Show the companion surface for the quick-controls panel, or to mirror the white
+        // calibration field onto the lower screen while calibrating.
+        if ((appState.secondaryPanelEnabled || appState.calibrationActive) && display != null) {
             val existing = presentation
             if (existing == null || existing.display?.displayId != display.displayId || !existing.isShowing) {
                 dismissCompanionPanel()

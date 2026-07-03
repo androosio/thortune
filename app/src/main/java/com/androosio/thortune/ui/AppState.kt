@@ -12,6 +12,7 @@ import com.androosio.thortune.utils.ColorModeUtils.ColorMode
 import com.androosio.thortune.utils.JdspUtils
 import com.androosio.thortune.utils.RootUtils
 import com.androosio.thortune.utils.SaturationUtils
+import com.androosio.thortune.utils.WhitePointUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,8 @@ class AppState(private val context: Context) {
 
     val saturationSupported: Boolean = SaturationUtils.isSupported()
 
+    val whitePointSupported: Boolean = WhitePointUtils.isSupported()
+
     val colorModeSupported: Boolean = ColorModeUtils.isSupported()
 
     /** The colour mode currently live on the display; lags the selection while a reboot is pending. */
@@ -44,8 +47,23 @@ class AppState(private val context: Context) {
         private set
     var saturation by mutableFloatStateOf(AppSettings.getSaturation(prefs))
         private set
+    /** Warm↔cool white-point position in [-1, 1] (0 = neutral). Applies to both screens. */
+    var whitePoint by mutableFloatStateOf(AppSettings.getWhitePoint(prefs))
+        private set
     var colorMode by mutableStateOf(ColorMode.fromName(AppSettings.getColorMode(prefs)))
         private set
+
+    /**
+     * True while the full-screen white calibration surface is shown. Both the main screen and the
+     * lower-screen companion panel render pure white in this mode so the user can judge the white
+     * point on both AYN Thor panels while dragging the warm↔cool slider.
+     */
+    var calibrationActive by mutableStateOf(false)
+        private set
+
+    fun setCalibration(active: Boolean) {
+        calibrationActive = active
+    }
 
     /** True while the selection differs from the live mode across the sRGB boundary — UI offers a reboot. */
     var colorModeRebootPending by mutableStateOf(
@@ -163,6 +181,21 @@ class AppState(private val context: Context) {
     }
 
     fun resetSaturation() = applySaturation(AppSettings.DEFAULT_SATURATION)
+
+    /** Update the displayed white-point while dragging, without touching the display. */
+    fun previewWhitePoint(value: Float) {
+        whitePoint = WhitePointUtils.quantize(value)
+    }
+
+    /** Commit a white-point value: persist it and apply it to both screens now. */
+    fun applyWhitePoint(value: Float) {
+        val v = WhitePointUtils.quantize(value)
+        whitePoint = v
+        AppSettings.setWhitePoint(prefs, v)
+        scope.launch(Dispatchers.IO) { WhitePointUtils.apply(context, v) }
+    }
+
+    fun resetWhitePoint() = applyWhitePoint(AppSettings.DEFAULT_WHITE_POINT)
 
     /**
      * Select a display colour mode: persist it and apply over the PServer channel. Runtime modes

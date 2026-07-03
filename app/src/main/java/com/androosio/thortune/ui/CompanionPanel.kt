@@ -48,6 +48,12 @@ private val InertTile = Color(0xFF1B1924)
  */
 @Composable
 fun CompanionPanel(appState: AppState) {
+    // During white-balance calibration the lower screen shows a pure-white field too, so the user
+    // can judge the white point on both AYN Thor panels at once while adjusting on the main screen.
+    if (appState.calibrationActive) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.White))
+        return
+    }
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier

@@ -17,6 +17,7 @@ import com.androosio.thortune.utils.ColorModeUtils.ColorMode
 import com.androosio.thortune.utils.JdspUtils
 import com.androosio.thortune.utils.RootUtils
 import com.androosio.thortune.utils.SaturationUtils
+import com.androosio.thortune.utils.WhitePointUtils
 
 fun getApplicationName(context: Context): String {
     val applicationInfo = context.applicationInfo
@@ -47,6 +48,15 @@ class BootReceiver : BroadcastReceiver() {
         if (saturation != AppSettings.DEFAULT_SATURATION) {
             Log.d(tag, "Re-applying display saturation at boot: $saturation")
             SaturationUtils.apply(context, saturation)
+        }
+
+        // White point: ColorDisplayService persists and re-applies the customer tint itself at
+        // boot, but re-issue the binder call as a belt-and-braces fallback in case a firmware
+        // update stops auto-restoring it. Like saturation, this needs no notification.
+        val whitePoint = AppSettings.getWhitePoint(sharedPrefs)
+        if (whitePoint != AppSettings.DEFAULT_WHITE_POINT) {
+            Log.d(tag, "Re-applying display white point at boot: $whitePoint")
+            WhitePointUtils.apply(context, whitePoint)
         }
 
         // Colour mode: the runtime modes persist as a system setting and sRGB persists as a

@@ -7,6 +7,7 @@ object AppSettings {
     const val PREFS_NAME = "ThorTunePrefs"
     const val JDSP_ENABLED_KEY = "jdspEnabled"
     const val SATURATION_KEY = "saturation"
+    const val WHITE_POINT_KEY = "whitePoint"
     const val SECONDARY_PANEL_KEY = "secondaryPanelEnabled"
     const val COLOR_MODE_KEY = "colorMode"
 
@@ -16,6 +17,9 @@ object AppSettings {
 
     /** Neutral display saturation — leaves the panel as the manufacturer calibrated it. */
     const val DEFAULT_SATURATION = 1.0f
+
+    /** Neutral white point (warm↔cool position) — no white-balance correction. */
+    const val DEFAULT_WHITE_POINT = 0.0f
 
     /** Manufacturer default colour mode (AUTOMATIC) — stored as the enum name. */
     const val DEFAULT_COLOR_MODE = "AUTOMATIC"
@@ -38,6 +42,15 @@ object AppSettings {
 
     fun setSaturation(sharedPrefs: SharedPreferences, value: Float) {
         sharedPrefs.edit().putFloat(SATURATION_KEY, value).apply()
+    }
+
+    /** White-point warm↔cool position in [-1, 1] (0 = neutral); see [WhitePointUtils]. */
+    fun getWhitePoint(sharedPrefs: SharedPreferences): Float {
+        return sharedPrefs.getFloat(WHITE_POINT_KEY, DEFAULT_WHITE_POINT)
+    }
+
+    fun setWhitePoint(sharedPrefs: SharedPreferences, value: Float) {
+        sharedPrefs.edit().putFloat(WHITE_POINT_KEY, value).apply()
     }
 
     /** Selected display colour mode, stored as the [ColorModeUtils.ColorMode] enum name. */

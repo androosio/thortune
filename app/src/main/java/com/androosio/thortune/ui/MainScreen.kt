@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -487,6 +488,8 @@ private fun ColorModeSection(appState: AppState) {
 private fun DisplaySection(appState: AppState) {
     ColorModeSection(appState)
 
+    WhiteBalanceSection(appState)
+
     SectionCard("Display saturation", Icons.Filled.Contrast) {
         if (!appState.saturationSupported) {
             Text(
@@ -530,6 +533,61 @@ private fun DisplaySection(appState: AppState) {
             onClick = { appState.resetSaturation() },
         ) {
             Text("Reset to stock (100%)")
+        }
+    }
+}
+
+@Composable
+private fun WhiteBalanceSection(appState: AppState) {
+    SectionCard("White balance", Icons.Filled.Thermostat) {
+        if (!appState.whitePointSupported) {
+            Text(
+                "Privileged access isn't available, so the white point can't be changed on this device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            return@SectionCard
+        }
+
+        Text(
+            "Corrects the white point of both AYN Thor screens. Open the white test screen and drag " +
+                "until white looks neutral. It's a fine trim — changes apply to both screens and " +
+                "persist across reboots.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text(
+            warmCoolLabel(appState.whitePoint),
+            style = MaterialTheme.typography.displaySmall.copy(
+                brush = Brush.linearGradient(listOf(AccentSoft, Accent)),
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Cool", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(
+                value = appState.whitePoint,
+                onValueChange = { appState.previewWhitePoint(it) },
+                onValueChangeFinished = { appState.applyWhitePoint(appState.whitePoint) },
+                valueRange = -1f..1f,
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            Text("Warm", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { appState.setCalibration(true) },
+        ) {
+            Text("Open white test screen")
+        }
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { appState.resetWhitePoint() },
+        ) {
+            Text("Reset to neutral")
         }
     }
 }
