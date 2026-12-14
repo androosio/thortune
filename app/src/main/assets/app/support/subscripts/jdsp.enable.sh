@@ -184,7 +184,27 @@ pm enable james.dsp
 # launching the engine. Without this, EngineLauncherActivity tries to attach to
 # the JamesDSP effect before audioserver has reloaded audio_effects.conf and
 # flashes an attach-error toast (JDSP load fail, session=0).
-sleep 3
+#
+# A fixed sleep was too short at boot on a device with a PIN (we run right
+# after the first unlock), and a failed attach was never retried. So poll until
+# the new audioserver lists the JamesDSP library and has its primary output,
+# let it settle, then verify the attach and retry.
+audio_ready() {
+  dumpsys media.audio_flinger 2>/dev/null | grep -q 'Library jdsp' &&
+    dumpsys media.audio_policy 2>/dev/null | grep -q 'Primary Output I/O handle: [1-9]'
+}
+i=0
+until audio_ready || [ $i -ge 20 ]; do
+  sleep 1
+  i=$((i+1))
+done
+echo "Waited $i s for audioserver"
+sleep 4
 
 # Attach the effect on the global session and power it on.
-activate_engine
+for try in 1 2 3; do
+  activate_engine
+  sleep 4
+  effect_attached && echo "JamesDSP effect attached (try $try)" && break
+  echo "JamesDSP effect not attached (try $try)"
+done
