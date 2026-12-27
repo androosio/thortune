@@ -45,9 +45,41 @@ activate_engine() {
   else
     am force-stop james.dsp
     am start $ENGINE
-    sleep 2
+    # Give the engine a moment to come up before the power broadcast, but don't wait longer
+    # than it needs: stop as soon as the effect shows up.
+    wait_attached 2
   fi
   am broadcast -a $POWER_ACT --ez rootlessjamesdsp.enabled true -n $POWER_RX
+}
+
+# Poll (once a second, up to $1 seconds) until the effect is attached. Returns 0 as soon as it
+# is, 1 on timeout.
+wait_attached() {
+  n=0
+  until effect_attached; do
+    [ $n -ge "$1" ] && return 1
+    sleep 1
+    n=$((n+1))
+  done
+  return 0
+}
+
+# Activate the engine and confirm the effect really attached, retrying a failed attach. Used by
+# both paths below: an attach can fail at boot (audio system still settling) and equally after a
+# long suspend, and nothing else would notice — ThorTune would keep showing "Engine on" over an
+# inert DSP. When the effect is already attached this is one power broadcast and one check, with
+# no delay. A retry goes through activate_engine's force-stop + cold start, since by then the
+# engine is up without an effect.
+ensure_engine() {
+  for try in 1 2 3; do
+    activate_engine
+    if wait_attached 5; then
+      echo "JamesDSP effect attached (try $try)"
+      return 0
+    fi
+    echo "JamesDSP effect not attached (try $try)"
+  done
+  return 1
 }
 
 # JamesDSP attaches its AudioEffect from a foreground service (RootAudioProcessorService). On
@@ -71,7 +103,7 @@ dumpsys deviceidle whitelist +james.dsp >/dev/null 2>&1
 # toggles glitch-free for whatever audio is currently playing.
 if [ -f "$SOUNDFX_DIR64/libjamesdsp.so" ] && [ -f "$SOUNDFX_DIR/libjamesdsp.so" ]; then
   echo "JamesDSP effect already loaded; activating engine only"
-  activate_engine
+  ensure_engine
   exit 0
 fi
 
@@ -188,7 +220,9 @@ pm enable james.dsp
 # A fixed sleep was too short at boot on a device with a PIN (we run right
 # after the first unlock), and a failed attach was never retried. So poll until
 # the new audioserver lists the JamesDSP library and has its primary output,
-# let it settle, then verify the attach and retry.
+# let it settle, then attach with verification and retry (ensure_engine). The
+# settle is a margin against the attach-error toast on the first try, not a
+# measured minimum.
 audio_ready() {
   dumpsys media.audio_flinger 2>/dev/null | grep -q 'Library jdsp' &&
     dumpsys media.audio_policy 2>/dev/null | grep -q 'Primary Output I/O handle: [1-9]'
@@ -202,9 +236,4 @@ echo "Waited $i s for audioserver"
 sleep 4
 
 # Attach the effect on the global session and power it on.
-for try in 1 2 3; do
-  activate_engine
-  sleep 4
-  effect_attached && echo "JamesDSP effect attached (try $try)" && break
-  echo "JamesDSP effect not attached (try $try)"
-done
+ensure_engine
