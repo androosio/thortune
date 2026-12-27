@@ -31,12 +31,23 @@ fun copyAssetFolderToFilesDir(context: Context, assetPath: String): Boolean {
 }
 
 private fun copyAssetFileToFilesDir(context: Context, assetPath: String): Boolean = try {
+    val outFile = File(context.filesDir, assetPath)
+    outFile.parentFile?.mkdirs()
+    // Write a sibling temp file and rename it into place rather than overwriting in place.
+    // jdsp.enable.sh bind-mounts the staged audio_effects configs over the system ones and then
+    // chowns/chcons the mount targets — which are these very files — to root, so after the engine
+    // has been enabled once the app can no longer open them for writing. Replacing the directory
+    // entry only needs write access to our own folder. (An active bind mount keeps the old file
+    // until the next boot, when the script mounts the new one.)
+    val tmpFile = File(outFile.parentFile, outFile.name + ".staging")
     context.assets.open(assetPath).use { input ->
-        val outFile = File(context.filesDir, assetPath)
-        outFile.parentFile?.mkdirs()
-        FileOutputStream(outFile).use { output -> input.copyTo(output) }
-        outFile.setReadable(true)
-        outFile.setExecutable(true)
+        FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
+    }
+    tmpFile.setReadable(true)
+    tmpFile.setExecutable(true)
+    if (!tmpFile.renameTo(outFile)) {
+        tmpFile.delete()
+        throw IOException("could not replace ${outFile.path}")
     }
     true
 } catch (e: IOException) {
