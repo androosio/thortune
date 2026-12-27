@@ -1,41 +1,71 @@
 package com.androosio.thortune.utils
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.util.Log
+import com.androosio.thortune.AppSettings
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-/** Recursively copy a bundled assets folder into the app's private filesDir. */
-fun copyAssetFolderToFilesDir(context: Context, assetFolderPath: String) {
-    try {
-        val assetManager = context.assets
-        val assetFiles = assetManager.list(assetFolderPath) ?: return
-
-        if (assetFiles.isEmpty()) {
-            // Empty folder: just create it.
-            val targetDir = File(context.filesDir, assetFolderPath)
-            targetDir.mkdirs()
-            return
-        }
-
-        for (assetFileName in assetFiles) {
-            val fullAssetPath = if (assetFolderPath.isEmpty()) assetFileName else "$assetFolderPath/$assetFileName"
-            try {
-                // If this opens, it's a file; otherwise it's a subfolder and throws.
-                assetManager.open(fullAssetPath).use {
-                    val outFile = File(context.filesDir, fullAssetPath)
-                    outFile.parentFile?.mkdirs()
-                    FileOutputStream(outFile).use { output -> it.copyTo(output) }
-                    outFile.setReadable(true)
-                    outFile.setExecutable(true)
-                }
-            } catch (e: IOException) {
-                copyAssetFolderToFilesDir(context, fullAssetPath)
-            }
-        }
+/**
+ * Recursively copy a bundled asset (file or folder) into the app's private filesDir, keeping its
+ * relative path. Returns true only if every file was copied, so the caller can tell a complete
+ * staging from a partial one.
+ */
+fun copyAssetFolderToFilesDir(context: Context, assetPath: String): Boolean {
+    // AssetManager has no "is directory" query: a path with children is a folder, anything else
+    // is treated as a file (empty folders aren't packaged into an APK).
+    val children = try {
+        context.assets.list(assetPath)
     } catch (e: IOException) {
-        e.printStackTrace()
+        null
+    }
+    if (children.isNullOrEmpty()) return copyAssetFileToFilesDir(context, assetPath)
+
+    var ok = true
+    for (child in children) {
+        ok = copyAssetFolderToFilesDir(context, "$assetPath/$child") && ok
+    }
+    return ok
+}
+
+private fun copyAssetFileToFilesDir(context: Context, assetPath: String): Boolean = try {
+    context.assets.open(assetPath).use { input ->
+        val outFile = File(context.filesDir, assetPath)
+        outFile.parentFile?.mkdirs()
+        FileOutputStream(outFile).use { output -> input.copyTo(output) }
+        outFile.setReadable(true)
+        outFile.setExecutable(true)
+    }
+    true
+} catch (e: IOException) {
+    Log.e("RootUtils", "Failed to stage asset $assetPath", e)
+    false
+}
+
+/**
+ * Stage the bundled assets into filesDir once per install or update, instead of on every process
+ * start (the bundle is ~37 MB and this runs on the main thread, including for [BootReceiver]).
+ *
+ * The stamp combines the version code with the package's last-update time, so any (re)install —
+ * including a debug build with an unchanged version — restages. It is only recorded after a
+ * complete copy, so an interrupted or failed staging is retried on the next start, and a missing
+ * staged folder (e.g. app data cleared) always restages.
+ */
+fun stageAssetsIfNeeded(context: Context) {
+    val prefs = AppSettings.getSharedPrefs(context)
+    val stamp = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${info.longVersionCode}:${info.lastUpdateTime}"
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+    val stagedDir = File(context.filesDir, RootUtils.subfolder)
+    if (stamp != null && stagedDir.isDirectory && AppSettings.getStagedAssetsStamp(prefs) == stamp) return
+
+    if (copyAssetFolderToFilesDir(context, RootUtils.subfolder) && stamp != null) {
+        AppSettings.setStagedAssetsStamp(prefs, stamp)
     }
 }
 
