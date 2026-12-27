@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -40,21 +39,16 @@ class BootReceiver : BroadcastReceiver() {
 
         // Display saturation persists via its system property, but re-issue the runtime
         // SurfaceFlinger call as a belt-and-braces fallback once PServer is reachable. This needs
-        // no notification, so it runs before the POST_NOTIFICATIONS gate below.
+        // no notification.
         val saturation = AppSettings.getSaturation(sharedPrefs)
         if (saturation != AppSettings.DEFAULT_SATURATION) {
             Log.d(tag, "Re-applying display saturation at boot: $saturation")
             SaturationUtils.apply(context, saturation)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                Log.d(tag, "POST_NOTIFICATIONS not granted; skipping boot tweaks")
-                return
-            }
-        }
-
         if (AppSettings.getJdspEnabled(sharedPrefs)) {
+            // The notification is a courtesy: showNotification skips it when POST_NOTIFICATIONS
+            // isn't granted, and the engine is re-enabled either way.
             createNotificationChannel(context)
             showNotification(context)
             Log.d(tag, "Enabling JamesDSP at boot...")
