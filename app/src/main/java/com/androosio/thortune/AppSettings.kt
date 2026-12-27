@@ -8,6 +8,7 @@ object AppSettings {
     const val JDSP_ENABLED_KEY = "jdspEnabled"
     const val SATURATION_KEY = "saturation"
     const val SECONDARY_PANEL_KEY = "secondaryPanelEnabled"
+    const val STAGED_ASSETS_STAMP_KEY = "stagedAssetsStamp"
 
     /** Neutral display saturation — leaves the panel as the manufacturer calibrated it. */
     const val DEFAULT_SATURATION = 1.0f
@@ -39,5 +40,14 @@ object AppSettings {
 
     fun setSecondaryPanelEnabled(sharedPrefs: SharedPreferences, value: Boolean) {
         sharedPrefs.edit().putBoolean(SECONDARY_PANEL_KEY, value).apply()
+    }
+
+    /** Install stamp the bundled assets were last staged for; see `stageAssetsIfNeeded`. */
+    fun getStagedAssetsStamp(sharedPrefs: SharedPreferences): String? {
+        return sharedPrefs.getString(STAGED_ASSETS_STAMP_KEY, null)
+    }
+
+    fun setStagedAssetsStamp(sharedPrefs: SharedPreferences, value: String) {
+        sharedPrefs.edit().putString(STAGED_ASSETS_STAMP_KEY, value).apply()
     }
 }
