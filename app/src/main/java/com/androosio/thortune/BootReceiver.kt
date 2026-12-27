@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.androosio.thortune.utils.JdspUtils
 import com.androosio.thortune.utils.RootUtils
 import com.androosio.thortune.utils.SaturationUtils
+import kotlin.concurrent.thread
 
 fun getApplicationName(context: Context): String {
     val applicationInfo = context.applicationInfo
@@ -37,6 +38,22 @@ class BootReceiver : BroadcastReceiver() {
 
         Log.d(tag, "Boot completed received")
 
+        // The re-apply blocks on root commands — the JamesDSP enable script alone takes several
+        // seconds on its first run after boot, and far longer when it has to wait for the audio
+        // system or retry the attach. onReceive runs on the main thread, so hand the work to a
+        // background thread and keep the broadcast (and so our process) alive until it's done.
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        thread(name = "ThorTuneBoot") {
+            try {
+                reapplyTweaks(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun reapplyTweaks(context: Context) {
         val sharedPrefs = AppSettings.getSharedPrefs(context)
 
         // Display saturation persists via its system property, but re-issue the runtime
@@ -55,6 +72,7 @@ class BootReceiver : BroadcastReceiver() {
             showNotification(context)
             Log.d(tag, "Enabling JamesDSP at boot...")
             JdspUtils.enableJdsp(context)
+            Log.d(tag, "JamesDSP boot enable finished")
         }
     }
 
