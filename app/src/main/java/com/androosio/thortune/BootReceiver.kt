@@ -30,7 +30,9 @@ class BootReceiver : BroadcastReceiver() {
         if (!RootUtils.hasPServer())
             return
 
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED)
+        // Only the post-unlock broadcast: our preferences and the staged scripts live in
+        // credential-encrypted storage, which isn't readable before the first unlock.
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED)
             return
 
         Log.d(tag, "Boot completed received")
